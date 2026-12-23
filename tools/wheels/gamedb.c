@@ -130,13 +130,13 @@ static BYTE *sqlite_open(const wchar_t *path, size_t skip, SqliteFile *f) {
   return data;
 }
 
-static void rims_read_gamedb(const wchar_t *dllDir) {
+static void rims_read_gamedb(const wchar_t *azDir) {
   wchar_t ini[MAX_PATH], game[MAX_PATH], db[MAX_PATH];
-  _snwprintf(ini, MAX_PATH, L"%ls..\\azimuth.ini", dllDir);
+  _snwprintf(ini, MAX_PATH, L"%lsdata\\azimuth.ini", azDir);
   GetPrivateProfileStringW(L"title-1a96545b", L"folder", L"", game, MAX_PATH, ini);
   if (!game[0]) { logf("rims: no game folder in %ls", ini); return; }
-  wchar_t rel[MAX_PATH];   // Azimuth can keep it relative to its own folder (data\bin\..\..)
-  if (!(game[0] == L'\\' || (game[0] && game[1] == L':'))) { wcscpy(rel, game); _snwprintf(game, MAX_PATH, L"%ls..\\..\\%ls", dllDir, rel); }
+  wchar_t rel[MAX_PATH];   // Azimuth can keep it relative to its own folder
+  if (!(game[0] == L'\\' || (game[0] && game[1] == L':'))) { wcscpy(rel, game); _snwprintf(game, MAX_PATH, L"%ls%ls", azDir, rel); }
   if (GetFullPathNameW(game, MAX_PATH, rel, NULL)) wcscpy(game, rel);
   // the copy the game reads: Extra Options' override folders first (mediaoverride, then mediapc), then the game's own
   static const wchar_t *const folders[] = { L"mediaoverride", L"mediapc", L"media" };
@@ -199,9 +199,9 @@ static void newest_file(const wchar_t *dir, const wchar_t *levels, const wchar_t
   } while (FindNextFileW(h, &fd));
   FindClose(h);
 }
-static void garage_read_save(const wchar_t *dllDir, GarageRimFn fn) {
+static void garage_read_save(const wchar_t *azDir, GarageRimFn fn) {
   wchar_t saves[MAX_PATH], path[MAX_PATH] = L""; FILETIME t;
-  _snwprintf(saves, MAX_PATH, L"%ls..\\titles\\1A96545B\\saves\\", dllDir);
+  _snwprintf(saves, MAX_PATH, L"%lsdata\\titles\\1A96545B\\saves\\", azDir);
   newest_file(saves, L"player-*|User_*|revisions|*", L"data\\PlayerDatabase", path, &t);
   if (!path[0]) { logf("rims: no save under %ls", saves); return; }
   SqliteFile f; BYTE *data = sqlite_open(path, 8, &f);

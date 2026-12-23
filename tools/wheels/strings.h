@@ -101,8 +101,10 @@ static const wchar_t *const g_strings1[] = {
   L"Install narrower front tires: less grip, but less weight and drag.",
   L"Narrower Rear Tire Width",
   L"Install narrower rear tires: less grip, but less weight and drag.",
+  L"Drag Springs and Dampers",
+  L"Fully adjustable drag racing suspension: the rear squats at launch and the nose rises; with enough power and grip, the front tires come off the ground.",
 };
 static const struct { unsigned base, count; const wchar_t *const *text; } g_stringRanges[] = {
   { 59750, 67, g_strings0 },
-  { 3212, 32, g_strings1 },
+  { 3212, 34, g_strings1 },
 };

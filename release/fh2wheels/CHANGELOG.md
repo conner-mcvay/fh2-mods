@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 (2026-12-23)
+
+- **Works on Azimuth 1.0 with Extra Options 0.6** (tested on 1.0.4 and 0.6.1), and needs them; for Azimuth 0.9.10, stay on 1.2.0. Azimuth 1.0 no longer loads `data\bin\azimuth-tls.dll`, so `fh2wheels.dll` is now an Extra Options plugin in `mods\Forza Horizon 2\FH2 Wheels`, with its settings and log beside it.
+- The installer brings over the settings of earlier versions (`-SettingsFrom <old Azimuth folder>` for another folder).
+- The hooks go in with the game's threads held, since plugins load while the game is already running.
+- **Drag Springs and Dampers** for every car with race ones: the rear squats at launch and the nose rises.
+- **Drag tires grip much harder in a straight line.** They used to share the off-road compound with rally tires, which gives less traction on tarmac than DOT Competition. They now have their own compound (`10_Drag`): more than twice DOT Competition's traction under power (most at launch), about 15% more under braking, and High Performance cornering grip, so they're no better than street tires in corners.
+
 ## 1.2.0 (2026-10-22)
 
 - **Steering Angle** in Tuning > Alignment, under Front Caster: the car's steering lock, 20 to 75 degrees in 0.5 degree steps, starting from the car's own. It's kept per car model in `data\bin\fh2wheels-steering.ini`, so two garage cars of the same model share it. Still a work in progress; see Known limits in the README.

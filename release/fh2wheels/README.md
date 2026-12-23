@@ -19,7 +19,7 @@ Under **Upgrades > Tires & Rims**:
 
 Under **Tuning**, on cars with adjustable springs: **ride height** 10 cm lower and 40 cm higher than the game allows, **camber** -15 to +15 degrees.
 
-Under **Tuning > Alignment**, on every car: **Steering Angle**, the steering lock, 20 to 75 degrees (most cars come with about 42). It's kept per car model in `data\bin\fh2wheels-steering.ini`, not in the save.
+Under **Tuning > Alignment**, on every car: **Steering Angle**, the steering lock, 20 to 75 degrees (most cars come with about 42). It's kept per car model in `fh2wheels-steering.ini` beside `fh2wheels.dll`, not in the save.
 
 The offset and profile categories use the wheel camera, so the car stays in view while you pick.
 
@@ -27,8 +27,8 @@ The offset and profile categories use the wheel camera, so the car stays in view
 
 | | |
 |---|---|
-| Forza Horizon 2 | version 1.0.0.64 (`Anthem_1.0.0.64_x64__8wekyb3d8bbwe`), running on **Azimuth 0.9.10** |
-| FH2 Extra Options | the build for Azimuth 0.9.10: `winmm.dll` (with `FH2_ExtraOptions.ini`) beside `azimuth.exe`. It's what makes the game load the changed database (from `Mount\mediapc`); the installer turns on its `[Files] EnableMediaOverrides=1` setting if it's off. |
+| Forza Horizon 2 | version 1.0.0.64 (`Anthem_1.0.0.64_x64__8wekyb3d8bbwe`), running on **Azimuth 1.0** (tested on 1.0.4). For Azimuth 0.9.10, use fh2wheels 1.2.0. |
+| FH2 Extra Options | **0.6 or later** (tested on 0.6.1): `winmm.dll` (with `FH2_ExtraOptions.ini`) beside `azimuth.exe`. It loads `fh2wheels.dll` as a plugin and makes the game load the changed database (from `Mount\mediapc`); the installer turns on its `[Files] EnableMediaOverrides=1` setting if it's off. |
 | Windows | 10 or 11, with the built-in Windows PowerShell 5.1 (nothing to install). `sqlite3.exe` is downloaded from sqlite.org on first use (hash-checked) unless it's on your PATH. |
 
 ## Install
@@ -48,7 +48,9 @@ The offset and profile categories use the wheel camera, so the car stays in view
 
 **Imported cars** (e.g. with the FM5 car importer): the rim sizes, tire widths and drag/rally tires are made from each car's own options when you install. For cars you import later, run `Install-Fh2wheels.cmd` again afterwards. Wheel offsets, tire profiles and rear rims work on every car either way.
 
-**Updating:** extract the new version and run its `Install-Fh2wheels.cmd`. It replaces the old one.
+**Updating:** extract the new version and run its `Install-Fh2wheels.cmd`. It replaces the old one and keeps your settings.
+
+**Moving to a new Azimuth folder** (for example from 0.9.10 to 1.0): install Extra Options there, then run `Install-Fh2wheels.cmd` for the new folder. To bring your steering angles and ini offsets along, run `Install-Fh2wheels.cmd -SettingsFrom "<old Azimuth folder>"`.
 
 ## Uninstall
 
@@ -62,8 +64,8 @@ Cars that had fh2wheels parts fitted keep the saved part, which does nothing wit
 
 Two logs tell what happened:
 
-- **`fh2wheels-install.log`**, next to `Install-Fh2wheels.cmd`, written on every install or uninstall (in `%TEMP%` when that folder can't be written). It has everything the installer showed, any error, and a report of your setup before and after: the folders, Azimuth and Extra Options, the DLLs in `data\bin`, whether the game folder has fh2wheels' database part, and the start of `fh2wheels.log`.
-- **`fh2wheels.log`** in Azimuth's `data\bin`, rewritten each time the game starts with fh2wheels loaded. If it isn't there or isn't from your last start, the game didn't load fh2wheels.
+- **`fh2wheels-install.log`**, next to `Install-Fh2wheels.cmd`, written on every install or uninstall (in `%TEMP%` when that folder can't be written). It has everything the installer showed, any error, and a report of your setup before and after: the folders, Azimuth and Extra Options, the plugin, whether the game folder has fh2wheels' database part, and the start of `fh2wheels.log`.
+- **`fh2wheels.log`** in `mods\Forza Horizon 2\FH2 Wheels\plugins` beside `azimuth.exe`, rewritten each time the game starts with fh2wheels loaded. If it isn't there or isn't from your last start, the game didn't load fh2wheels.
 
 When reporting a problem, send both, and say which folder you start the game from.
 
@@ -73,22 +75,18 @@ When reporting a problem, send both, and say which folder you start the game fro
 | No new options in Tires & Rims, not even the new rim sizes or tire widths | The game isn't reading the database fh2wheels installed. Most often another mod has its own game database in `Mount\mediaoverride`, which the game reads first: install again and answer **Y** to installing into `Mount\mediaoverride`. Otherwise the game was started from a different Azimuth folder, or runs a different game folder than the one installed to. The install log's report shows which database the game reads and whether it has fh2wheels; `fh2wheels.log` says so too (`PROBLEM:` line). |
 | Upgrading or uninstalling the other mod in `Mount\mediaoverride` | Uninstall fh2wheels first, then update that mod, then install fh2wheels again. Otherwise one would undo the other's database changes. |
 | Options there, but blank text, or the rear rim changes all four wheels | The database part is installed but `fh2wheels.dll` isn't running: no fresh `fh2wheels.log`. Usually the game was started from another Azimuth folder with an older copy (each Azimuth folder has its own). |
-| Everything stopped working after updating or reinstalling Azimuth | Azimuth put its own `azimuth-tls.dll` back, which takes fh2wheels out. Run `Install-Fh2wheels.cmd` again (1.1.1 or later). |
+| Everything stopped working after updating or reinstalling Azimuth | Extra Options (`winmm.dll`) or the `mods` folder beside `azimuth.exe` is missing, or Extra Options doesn't support that Azimuth version yet (`FH2_ExtraOptions.log` says so). Install a matching Extra Options, then run `Install-Fh2wheels.cmd` again. |
 | "Close Azimuth first" | The game is still running; close it (check Task Manager for azimuth.exe). |
-| "Needs FH2 Extra Options" | Install Extra Options for Azimuth 0.9.10 (`winmm.dll` beside `azimuth.exe`) first. |
+| "Needs Azimuth 1.0 with Extra Options 0.6 or later" | Install that Extra Options (`winmm.dll` beside `azimuth.exe`) first, or use fh2wheels 1.2.0 on Azimuth 0.9.10. |
 
 ## How it works
 
-- **`fh2wheels.dll`** goes into Azimuth's `data\bin` as `azimuth-tls.dll`; the DLL that was there is renamed `fh2wheels-next.dll`, and fh2wheels loads it, so Extra Options and Azimuth keep working. It applies the offsets and profiles when a car is built, shows the rear rims, lets the game sell the new parts, and supplies the menus' text. Settings: `data\bin\fh2wheels.ini`; log: `data\bin\fh2wheels.log`.
+- **`fh2wheels.dll`** is an Extra Options plugin, in `mods\Forza Horizon 2\FH2 Wheels\plugins` beside `azimuth.exe`. It applies the offsets and profiles when a car is built, shows the rear rims, lets the game sell the new parts, and supplies the menus' text. Its settings (`fh2wheels.ini`) and log (`fh2wheels.log`) are beside it.
 - **The game database** (`Mount\mediapc\stripped\gamedbRC.slt`): the new categories and options, each car's rim sizes, tire widths and drag/rally tires, and the ride height ranges. The camber range is in `Mount\mediapc\physics\PhysicsSettings.ini`, and the Steering Angle row in the tuning screen (`Mount\mediapc\UI.zip`).
 
 Both halves are needed: without the DLL, the offset and profile options do nothing and their text is blank.
 
 The rear rim is kept in the car's save (in the garage's unused tire brand field). The game has no slot for offsets or profiles, so they borrow four part slots ordinary cars don't use (restrictor plate, motor parts, quad turbo and electric motor); the DLL keeps the game from treating them as engine parts.
-
-### With fh2net
-
-fh2wheels and fh2net both sit in the `azimuth-tls.dll` chain and work together, installed in either order: fh2net always ends up in front (fh2wheels goes behind it when it's already there), and each can be updated or uninstalled on its own.
 
 ## Known limits
 
@@ -96,3 +94,4 @@ fh2wheels and fh2net both sit in the `azimuth-tls.dll` chain and work together, 
 - The game doesn't draw rims larger than 24", so the sizes stop there. Cars that come with larger rims keep them.
 - Very wide tires and big offsets go through the bodywork; that's the point for some builds.
 - Steering Angle is new and still has rough edges. A changed angle takes effect the next time the car is loaded, not the moment you apply it, and two cars of the same model share one angle.
+- With Extra Options' `AllRimsCategory`, the wheel shop also lists factory rims; picking those as a rear rim hasn't been tested.

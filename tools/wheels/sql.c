@@ -78,6 +78,6 @@ static DWORD WINAPI sql_install(LPVOID p) {
 static void sql_start(void) {
   GetPrivateProfileStringA("debug", "SqlLog", "", g_sqlLog, sizeof g_sqlLog, g_iniA);
   if (g_sqlLog[0]) logf("logging SQL containing \"%s\"", g_sqlLog);
-  CloseHandle(CreateThread(NULL, 0, sql_install, NULL, 0, NULL));
-  CloseHandle(CreateThread(NULL, 0, menu_install, NULL, 0, NULL));
+  sql_install(NULL);
+  menu_install(NULL);
 }

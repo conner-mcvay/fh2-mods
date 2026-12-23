@@ -19,7 +19,7 @@
 // The car: the bind's second argument (rbx at its end) is the car's setup, which starts (+0x18) with its parts' Ids;
 // most belong to the car (car Id * 1000 + level; an engine swap's are the engine's), so the car Id is the one most
 // of them carry. Angles are kept per car model, in
-// data\bin\fh2wheels-steering.ini ([steering] <car Id>=<degrees>), written as the screen binds again after Apply and
+// fh2wheels-steering.ini beside this DLL ([steering] <car Id>=<degrees>), written as the screen binds again after Apply and
 // when the game saves the car's tuning ("UPDATE ...Career_Garage SET Tuning_...", seen by steer_sql). Two garage cars
 // of one model share an angle. The save itself is left alone.
 //

@@ -7,7 +7,8 @@
     included (tools\build\Build-Mod.ps1 -Layer), then installed into Mount\mediapc with backups (or Mount\mediaoverride,
     which the game reads first: -MediaFolder, or offered when another mod's game database or physics settings are there)
     (tools\release\Install.ps1; needs FH2 Extra Options, whose EnableMediaOverrides it turns on);
-  - fh2wheels.dll, put in Azimuth's data\bin\azimuth-tls.dll chain (tools\wheels\Install.ps1).
+  - fh2wheels.dll, an Extra Options plugin: mods\Forza Horizon 2\FH2 Wheels beside azimuth.exe (tools\wheels\Install.ps1).
+  Needs Azimuth 1.0 and Extra Options 0.6 or later (for Azimuth 0.9.10: fh2wheels 1.2.0).
   Running it again (an update, or after importing more cars) takes the previous database part out first; when another
   mod went in after it (so it can't come out without undoing that one), the new one goes on top instead, which
   adds the options for cars that came since. sqlite3.exe is downloaded from sqlite.org (hash-checked) when it isn't
@@ -19,9 +20,12 @@
 .EXAMPLE
   .\Install-Fh2wheels.ps1 -AzimuthRoot C:\Games\azimuth -GameRoot C:\Games\Anthem_1.0.0.64_x64__8wekyb3d8bbwe
 .EXAMPLE
+  .\Install-Fh2wheels.ps1 -AzimuthRoot C:\Games\azimuth -SettingsFrom C:\Games\azimuth-0.9.10
+  Takes fh2wheels' settings (steering angles, ini offsets) from an older Azimuth folder on the first install.
+.EXAMPLE
   .\Install-Fh2wheels.ps1 -AzimuthRoot C:\Games\azimuth -Uninstall
 #>
-param([string]$AzimuthRoot, [string]$GameRoot, [string]$Sqlite = $env:FH2_SQLITE, [switch]$Uninstall,
+param([string]$AzimuthRoot, [string]$GameRoot, [string]$Sqlite = $env:FH2_SQLITE, [switch]$Uninstall, [string]$SettingsFrom,
   [ValidateSet('', 'mediapc', 'mediaoverride')][string]$MediaFolder)   # where the database part goes (see above)
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
@@ -40,6 +44,8 @@ try { Start-Transcript -LiteralPath $log -Append -Force | Out-Null } catch { $lo
 $version = if (Test-Path -LiteralPath (Join-Path $here 'VERSION.txt')) { (Get-Content -LiteralPath (Join-Path $here 'VERSION.txt') -TotalCount 1) } else { 'fh2wheels (version unknown)' }
 Write-Host "$version installer, $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'); Windows $([Environment]::OSVersion.Version), PowerShell $($PSVersionTable.PSVersion)"
 Write-Host "Running from: $here"
+# Extra Options that loads plugins (0.6+) beside azimuth.exe
+function Test-Plugins([string]$dir) { $f = Join-Path $dir 'winmm.dll'; (Test-Path -LiteralPath $f) -and [IO.File]::ReadAllText($f, [Text.Encoding]::ASCII).Contains('FH2PluginInitialize') }
 function Show-State([string]$when) {
   Write-Host "`n--- setup $when ---"
   try {
@@ -52,17 +58,18 @@ function Show-State([string]$when) {
       $eo = Join-Path $AzimuthRoot 'winmm.dll'; $eoIni = Join-Path $AzimuthRoot 'FH2_ExtraOptions.ini'
       $overrides = (Test-Path -LiteralPath $eoIni) -and [regex]::IsMatch([IO.File]::ReadAllText($eoIni), '(?ms)^\s*\[Files\][^\[]*?^\s*EnableMediaOverrides\s*=\s*1\s*$')
       Write-Host "  winmm.dll: $(& $dllName $eo); FH2_ExtraOptions.ini EnableMediaOverrides=1: $overrides"
-      $chain = foreach ($f in 'azimuth-tls.dll', 'azimuth-tls-next.dll', 'fh2wheels-next.dll') { $n = & $dllName (Join-Path $AzimuthRoot "data\bin\$f"); Write-Host ("  data\bin\{0}: {1}" -f $f, $n); $n }
-      if ($chain[0] -ne 'fh2wheels' -and $chain[1] -ne 'fh2wheels') { Write-Host '  PROBLEM: fh2wheels.dll is not in the azimuth-tls.dll chain, so the game does not load it' }
-      $rt = Join-Path $AzimuthRoot 'data\bin\fh2wheels.log'
+      Write-Host "  loads plugins (Extra Options 0.6+): $(Test-Plugins $AzimuthRoot)"
+      $plug = Join-Path $AzimuthRoot 'mods\Forza Horizon 2\FH2 Wheels\plugins'
+      Write-Host "  mods\Forza Horizon 2\FH2 Wheels\plugins\fh2wheels.dll: $(& $dllName (Join-Path $plug 'fh2wheels.dll'))"
+      $rt = Join-Path $plug 'fh2wheels.log'
       if (Test-Path -LiteralPath $rt) {
-        Write-Host "  data\bin\fh2wheels.log ($((Get-Item -LiteralPath $rt).LastWriteTime)):"
+        Write-Host "  fh2wheels.log ($((Get-Item -LiteralPath $rt).LastWriteTime)):"
         $lines = @(Get-Content -LiteralPath $rt | Where-Object { $_ -notmatch '^(sql|,|\[|\))' })
         $lines | Select-Object -First 4 | ForEach-Object { Write-Host "    $_" }
         Write-Host "    ... $(@($lines -match 'applied at').Count) patches applied"
         $lines -match 'game database'| Select-Object -First 1 | ForEach-Object { Write-Host "    $_" }
         $lines -match 'not applied|not found|can''t|isn''t|not where expected|no game folder|no save|PROBLEM' | Select-Object -First 10 | ForEach-Object { Write-Host "    PROBLEM: $($_ -replace 'PROBLEM: ', '')" }
-      } else { Write-Host '  data\bin\fh2wheels.log: none (fh2wheels has not run from this Azimuth folder)' }
+      } else { Write-Host '  fh2wheels.log: none (fh2wheels has not run from this Azimuth folder)' }
     }
     if ($GameRoot -and (& $isGame $GameRoot)) {
       Write-Host "Game: $GameRoot"
@@ -115,6 +122,8 @@ if (-not $AzimuthRoot) {
   $asked = $true
 } elseif (-not (& $isAzimuth $AzimuthRoot)) { throw "No azimuth.exe in $AzimuthRoot" }
 if (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($AzimuthRoot + '\', [StringComparison]::OrdinalIgnoreCase) }) { throw 'Close Azimuth first.' }
+
+if (-not $Uninstall -and -not (Test-Plugins $AzimuthRoot)) { throw "Needs Azimuth 1.0 with Extra Options 0.6 or later (winmm.dll beside azimuth.exe) in $AzimuthRoot. For Azimuth 0.9.10, use fh2wheels 1.2.0." }
 
 # --- the game folder: asked separately; the one this Azimuth runs ([title-1a96545b] folder= in data\azimuth.ini) is shown ---
 $azGame = ''
@@ -214,6 +223,6 @@ if ($backups) {
 & (Join-Path $here 'build\fh2wheels\Install.ps1') -GameRoot $GameRoot -AzimuthRoot $AzimuthRoot
 
 # --- the DLL ---
-& $wheelsDll -Azimuth $AzimuthRoot -Dll (Join-Path $here 'fh2wheels.dll')
+& $wheelsDll -Azimuth $AzimuthRoot -Dll (Join-Path $here 'fh2wheels.dll') -SettingsFrom $SettingsFrom
 Finish ("fh2wheels installed. Start the game from $AzimuthRoot and look under Upgrades > Tires & Rims.`n" +
-  "If the options are missing, or their text is blank: data\bin\fh2wheels.log in that folder shows whether fh2wheels ran.")
+  "If the options are missing, or their text is blank: mods\Forza Horizon 2\FH2 Wheels\plugins\fh2wheels.log in that folder shows whether fh2wheels ran.")

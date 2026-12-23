@@ -1,59 +1,58 @@
 <#
 .SYNOPSIS
-  Puts fh2wheels.dll in front of Azimuth's data\bin\azimuth-tls.dll (or takes it out with -Uninstall).
+  Installs fh2wheels.dll as an Extra Options plugin: mods\Forza Horizon 2\FH2 Wheels beside azimuth.exe (or takes it
+  out with -Uninstall).
 .DESCRIPTION
-  The existing azimuth-tls.dll (Extra Options', fh2net or Azimuth's own) is renamed fh2wheels-next.dll; fh2wheels
-  takes its name, loads it and forwards its exports. fh2net uses azimuth-tls-next.dll for the same, so they chain
-  in either order. When fh2net is already azimuth-tls.dll, fh2wheels goes behind it instead (taking
-  azimuth-tls-next.dll), so fh2net's installer keeps working; -Uninstall works in either place.
-  A starter fh2wheels.ini is written if there is none. The log is data\bin\fh2wheels.log.
+  Needs Azimuth 1.0 with Extra Options 0.6 or later (winmm.dll), which loads mods\Forza Horizon 2\*\plugins\*.dll.
+  The settings (fh2wheels.ini, fh2wheels-steering.ini) and fh2wheels.log are beside the DLL. An update keeps the
+  settings; the first install takes them from -SettingsFrom (another Azimuth folder), or from this one's data\bin,
+  where fh2wheels up to 1.2.0 kept them. Those versions' DLLs, which Azimuth 1.0 doesn't load, are left alone.
+  -Uninstall removes the plugin but keeps the settings for a later install.
   -Dll: the DLL to install (default: out\fh2wheels.dll, the build's).
 #>
-param([Parameter(Mandatory)][string]$Azimuth, [switch]$Uninstall, [string]$Dll)
+param([Parameter(Mandatory)][string]$Azimuth, [switch]$Uninstall, [string]$Dll, [string]$SettingsFrom)
 $ErrorActionPreference = 'Stop'
-if (Get-Process | Where-Object { $_.Path -and $_.Path -like (Join-Path $Azimuth '*') }) { throw 'Close the game first.' }
-$bin = Join-Path $Azimuth 'data\bin'
-$cur = Join-Path $bin 'azimuth-tls.dll'; $next = Join-Path $bin 'fh2wheels-next.dll'
-$ours = if ($Dll) { $Dll } else { Join-Path $PSScriptRoot 'out\fh2wheels.dll' }
-$isOurs = { param($f) (Test-Path $f) -and ([IO.File]::ReadAllText($f, [Text.Encoding]::ASCII).Contains('fh2wheels loaded')) }
+$Azimuth = $Azimuth.TrimEnd('\')
+if (Get-Process -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith($Azimuth + '\', [StringComparison]::OrdinalIgnoreCase) }) { throw 'Close the game first.' }
+$mod = Join-Path $Azimuth 'mods\Forza Horizon 2\FH2 Wheels'
+$plugins = Join-Path $mod 'plugins'
+$to = Join-Path $plugins 'fh2wheels.dll'
+$json = Join-Path $mod 'mod.json'
 if ($Uninstall) {
-  if (-not (Test-Path $next)) { throw 'Not installed (no fh2wheels-next.dll).' }
-  # fh2wheels is azimuth-tls.dll, or azimuth-tls-next.dll when fh2net went in front of it later
-  $at = @($cur, (Join-Path $bin 'azimuth-tls-next.dll')) | Where-Object { & $isOurs $_ } | Select-Object -First 1
-  if (-not $at -and (Test-Path $cur)) {   # the chain was replaced since (see below): only the old fh2wheels-next.dll is left
-    Remove-Item $next
-    Write-Host 'fh2wheels was already out of the azimuth-tls.dll chain (Azimuth updated or reinstalled?); removed its leftover fh2wheels-next.dll.'
-    return
-  }
-  if (-not $at) { throw 'fh2wheels-next.dll exists but neither fh2wheels nor azimuth-tls.dll is in data\bin; left alone.' }
-  Remove-Item $at; Rename-Item $next (Split-Path $at -Leaf)
-  Write-Host "fh2wheels removed; $(Split-Path $at -Leaf) restored."
+  if (-not (Test-Path -LiteralPath $to)) { throw "Not installed (no $to)." }
+  Remove-Item -LiteralPath $to
+  if (Test-Path -LiteralPath $json) { Remove-Item -LiteralPath $json }
+  # nothing but the log left: the folder goes too; with settings in it, it stays
+  if (-not (Get-ChildItem -LiteralPath $mod -Recurse -File | Where-Object Name -ne 'fh2wheels.log')) { Remove-Item -LiteralPath $mod -Recurse }
+  Write-Host 'fh2wheels plugin removed.'
   return
 }
-if (-not (Test-Path $ours)) { throw "Build first: $ours" }
-$netNext = Join-Path $bin 'azimuth-tls-next.dll'
-$at = @($cur, $netNext) | Where-Object { & $isOurs $_ } | Select-Object -First 1
-if (-not $at -and (Test-Path $next)) {
-  # fh2wheels-next.dll left from an earlier install, but fh2wheels is no longer in the chain: azimuth-tls.dll was
-  # replaced since (an Azimuth update or reinstall puts its own back). The one there now is current; the old one goes.
-  Write-Host "fh2wheels was no longer in the azimuth-tls.dll chain (Azimuth updated or reinstalled?); putting it back."
-  Remove-Item $next
+$ours = if ($Dll) { $Dll } else { Join-Path $PSScriptRoot 'out\fh2wheels.dll' }
+if (-not (Test-Path -LiteralPath $ours)) { throw "Build first: $ours" }
+$eo = Join-Path $Azimuth 'winmm.dll'
+if (-not (Test-Path -LiteralPath $eo) -or -not [IO.File]::ReadAllText($eo, [Text.Encoding]::ASCII).Contains('FH2PluginInitialize')) {
+  throw "Needs Extra Options 0.6 or later in $Azimuth (winmm.dll beside azimuth.exe), on Azimuth 1.0. For Azimuth 0.9.10, use fh2wheels 1.2.0."
 }
-if (-not (Test-Path $next)) {
-  if ($at) { throw "$(Split-Path $at -Leaf) is fh2wheels but fh2wheels-next.dll is missing." }
-  # behind fh2net when it is there (azimuth-tls.dll), so fh2net's own installer still finds itself in front
-  $isNet = (Test-Path $cur) -and [IO.File]::ReadAllText($cur, [Text.Encoding]::ASCII).Contains('fh2net probe loaded')
-  $at = if ($isNet -and (Test-Path $netNext)) { $netNext } else { $cur }
-  if (-not (Test-Path $at)) { throw "No $(Split-Path $at -Leaf) in $bin to put fh2wheels in front of; reinstall Azimuth (and Extra Options) first." }
-  Rename-Item $at 'fh2wheels-next.dll'
+New-Item -ItemType Directory $plugins -Force | Out-Null
+Copy-Item -LiteralPath $ours -Destination $to -Force
+$version = Join-Path (Split-Path $ours) 'VERSION.txt'
+$version = if ((Test-Path -LiteralPath $version) -and (Get-Content -LiteralPath $version -TotalCount 1) -match '(\d+\.\d+\.\d+)') { $Matches[1] } else { '0.0.0' }
+$info = [ordered]@{ format_version = 1; id = 'fh2wheels'; name = 'FH2 Wheels'; author = 'fh2-mods'; version = $version
+  description = 'Wheel offsets, tire profiles, rear rims and steering angle. Needs its game database part (Install-Fh2wheels.cmd).'; dependencies = @() }
+[IO.File]::WriteAllText($json, ($info | ConvertTo-Json), (New-Object Text.UTF8Encoding $false))
+foreach ($f in 'fh2wheels.ini', 'fh2wheels-steering.ini') {
+  $dst = Join-Path $plugins $f
+  if (Test-Path -LiteralPath $dst) { continue }
+  $src = @($SettingsFrom, $Azimuth | Where-Object { $_ } | ForEach-Object { (Join-Path $_ "mods\Forza Horizon 2\FH2 Wheels\plugins\$f"), (Join-Path $_ "data\bin\$f") } |
+    Where-Object { Test-Path -LiteralPath $_ }) | Select-Object -First 1
+  if ($src) { Copy-Item -LiteralPath $src -Destination $dst; Write-Host "Took $f from $(Split-Path $src)." }
 }
-Copy-Item $ours $at -Force
-$ini = Join-Path $bin 'fh2wheels.ini'
-if (-not (Test-Path $ini)) {
-  Set-Content $ini -Encoding ASCII -Value @(
+$ini = Join-Path $plugins 'fh2wheels.ini'
+if (-not (Test-Path -LiteralPath $ini)) {
+  Set-Content -LiteralPath $ini -Encoding ASCII -Value @(
     '; fh2wheels: per-axle wheel offsets, read again on every car build (edit, then re-enter the garage).',
     '; <Data_Car Id>=<front mm>,<rear mm>: how far each wheel moves out per side (negative: in).',
     '; fh2wheels.log lists every car the game builds, with its Id and stock track widths.',
     '[offsets]')
 }
-Write-Host "fh2wheels installed as $(Split-Path $at -Leaf). Settings: $ini  Log: $(Join-Path $bin 'fh2wheels.log')"
+Write-Host "fh2wheels installed: $to`nSettings and log are beside it."

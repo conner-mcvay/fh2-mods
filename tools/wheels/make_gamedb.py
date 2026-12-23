@@ -4,7 +4,8 @@
 #    - rim sizes: every car's front and rear rims from 13" to 24" (made in SQL from the stock rows, so it covers
 #      whatever cars the gamedb it is applied to has, imported ones included);
 #    - tire widths: every car's front and rear tires from 185 to 395 mm (the same way);
-#    - drag and rally tires for every car;
+#    - drag and rally tires for every car, the drag ones on their own compound;
+#    - drag springs and dampers for every car with race ones;
 #    - a wider ride height tuning range for adjustable springs;
 #  (the wider camber tuning range is mods\fh2wheels\media\physics\PhysicsSettings.ini.set)
 #  - tools\wheels\strings.h: the text of those names. The game shows gamedb text only through its string tables
@@ -153,8 +154,8 @@ for tid, table, col, axle in RIM_TYPES:
         uid += 1
     out.append('')
 
-# Drag (Level 4) and rally (Level 5) tires for every car that hasn't them, as the game's: the off-road compound and the
-# drag / rally tire model (the open-wheel one for a car whose stock tires are open-wheel ones, OW_*).
+# Drag (Level 4) and rally (Level 5) tires for every car that hasn't them, as the game's: the off-road compound (drag tires
+# move to their own below) and the drag / rally tire model (the open-wheel one for a car whose stock tires are open-wheel ones, OW_*).
 for level, model, ow_model in ((4, 'drag', 'OW_drag'), (5, 'rally', 'rallyow')):
     out.append('INSERT INTO List_UpgradeTireCompound (Id, Ordinal, Level, IsStock, TireCompoundID, ManufacturerID, Price, MassDiff, DragScale, WindInstabilityScale, RequiresGraphics, TireModelName) '
                f"SELECT s.Ordinal * 1000 + {level}, s.Ordinal, {level}, 0, 9, 0, 10000, 0.0, 1.0, 1.0, 0, "
@@ -192,6 +193,61 @@ for tid, table, col, axle in WIDTH_TYPES:
         uid += 1
     out.append('')
 
+# Drag tires: their own compound, DRAG_COMPOUND (the game's drag tires share 9_Offroad with rally tires, whose
+# longitudinal curve is weaker than DOT Competition's on tarmac): High Performance's lateral grip, DOT Competition's
+# longitudinal curves with much more traction under power (most at launch, below 5 m/s) and somewhat more braking.
+# Its grip is set after the insert, so a database with an older 10_Drag gets the current values too.
+DRAG_COMPOUND = 10
+out.append('CREATE TEMP TABLE fh2w_drag AS SELECT * FROM List_TireCompound WHERE TireCompoundID = 4;')
+out.append(f"UPDATE fh2w_drag SET TireCompoundID = {DRAG_COMPOUND}, DisplayName = '{DRAG_COMPOUND}_Drag';")
+out.append('INSERT INTO List_TireCompound SELECT * FROM fh2w_drag;')
+out.append('DROP TABLE fh2w_drag;')
+out.append('UPDATE List_TireCompound SET TorqueFreeLongFrictionScaleAccel0 = 6.0, TorqueFreeLongFrictionScaleAccel1 = 2.6, '
+           'TorqueFreeLongFrictionScaleBrake = 2.15, FrictionMultiCurveLongitudinalAccelID = 14, FrictionMultiCurveLongitudinalBrakeID = 14 '
+           f"WHERE TireCompoundID = {DRAG_COMPOUND} AND DisplayName = '{DRAG_COMPOUND}_Drag';")
+out.append(f'UPDATE List_UpgradeTireCompound SET TireCompoundID = {DRAG_COMPOUND} WHERE Level = 4 AND TireCompoundID = 9 '
+           "AND TireModelName IN ('drag', 'OW_drag') "
+           f"AND EXISTS (SELECT 1 FROM List_TireCompound WHERE TireCompoundID = {DRAG_COMPOUND} AND DisplayName = '{DRAG_COMPOUND}_Drag');")
+out.append('')
+
+# Drag springs and dampers (Level 5, after the game's rally ones at 4) for every car with race springs (Level 3),
+# made from them and as adjustable: soft rear springs and compression damping so the rear squats at launch, with
+# firm rear rebound to hold it there; softer front springs with little rebound damping, so the nose rises quickly
+# as weight leaves it (and, with enough power and grip, the front tires come off the ground). Physics rows
+# Ordinal * 1000 + 5 (front) / + 105 (rear), as the game numbers its own; replaced each time, so a database with
+# older drag rows gets the current values. Their spring range goes down to half the race springs' minimum.
+SUSP_LEVEL, SUSP_PRICE = 5, 2500
+SD_COLS = ['SpringDamperPhysicsID', 'Ordinal', 'SuspensionPhysicsTypeID', 'UseProgressiveSpring', 'DefRideHeight', 'MinRideHeight',
+           'MaxRideHeight', 'MaxCompressHeight', 'DefSpringRate', 'MinSpringRate', 'MaxSpringRate', 'DefDampenBumpRate',
+           'MinDampenBumpRate', 'MaxDampenBumpRate', 'DampenBumpClamp', 'DefDampenReboundRate', 'MinDampenReboundRate',
+           'MaxDampenReboundRate', 'DampenReboundClamp', 'BumpstopStiffness', 'BumpstopDamping', 'ChassisPivotX', 'ChassisPivotY',
+           'TirePivotX', 'CamberChangeRatioCompression', 'CamberChangeRatioExpansion', 'StaticToe', 'StaticCamber', 'Caster',
+           'SteerRotAxisTireOffsetX', 'YMaxSpringVel', 'MaxStretchDeltaFromRideHeight']
+def clamp(col, scale, lo=None): return f'MIN(p.Max{col}, MAX({lo or "p.Min" + col}, p.Def{col} * {scale}))'
+for end, col, idoff, spring, bump, rebound in (('front', 'FrontSpringDamperPhysicsID', 5, 0.5, 0.9, 0.2),
+                                                ('rear', 'RearSpringDamperPhysicsID', 105, 0.3, 0.2, 1.6)):
+    vals = {'SpringDamperPhysicsID': f'u.Ordinal * 1000 + {idoff}', 'MinSpringRate': 'p.MinSpringRate * 0.5',
+            'DefSpringRate': clamp('SpringRate', spring, 'p.MinSpringRate * 0.5'),
+            'DefDampenBumpRate': clamp('DampenBumpRate', bump), 'DefDampenReboundRate': clamp('DampenReboundRate', rebound)}
+    out.append(f'INSERT OR REPLACE INTO List_SpringDamperPhysics ({", ".join(SD_COLS)}) '
+               f'SELECT {", ".join(vals.get(c, "p." + c) for c in SD_COLS)} '
+               f'FROM List_UpgradeSpringDamper AS u JOIN List_SpringDamperPhysics AS p ON p.SpringDamperPhysicsID = u.{col} '
+               'WHERE u.Level = 3;')
+out.append('INSERT INTO List_UpgradeSpringDamper (Id, Ordinal, Level, ManufacturerID, MassDiff, DragScale, WindInstabilityScale, Price, IsStock, '
+           'SuspensionDamageModDefID, TiresDamageModDefID, FrontSpringDamperPhysicsID, RearSpringDamperPhysicsID) '
+           f'SELECT u.Ordinal * 1000 + {SUSP_LEVEL}, u.Ordinal, {SUSP_LEVEL}, u.ManufacturerID, u.MassDiff, u.DragScale, u.WindInstabilityScale, '
+           f'{SUSP_PRICE}, 0, u.SuspensionDamageModDefID, u.TiresDamageModDefID, u.Ordinal * 1000 + 5, u.Ordinal * 1000 + 105 '
+           f'FROM List_UpgradeSpringDamper AS u WHERE u.Level = 3 '
+           f'AND NOT EXISTS (SELECT 1 FROM List_UpgradeSpringDamper AS o WHERE o.Ordinal = u.Ordinal AND o.Level = {SUSP_LEVEL}) '
+           'AND EXISTS (SELECT 1 FROM List_SpringDamperPhysics AS f WHERE f.SpringDamperPhysicsID = u.Ordinal * 1000 + 5 AND f.Ordinal = u.Ordinal) '
+           'AND EXISTS (SELECT 1 FROM List_SpringDamperPhysics AS r WHERE r.SpringDamperPhysicsID = u.Ordinal * 1000 + 105 AND r.Ordinal = u.Ordinal);')
+out.append(f'INSERT INTO Upgrades (id, TypeId, IsException, Name, Level, Description, IconPath, ImagePath) '
+           f"SELECT {uid}, '13', 0, {text(TABLE_UPGRADES, 'Drag Springs and Dampers')}, {SUSP_LEVEL}, "
+           f"{text(TABLE_UPGRADES, 'Fully adjustable drag racing suspension: the rear squats at launch and the nose rises; with enough power and grip, the front tires come off the ground.')}, "
+           f"IconPath, ImagePath FROM Upgrades WHERE TypeId = '13' AND IsException = 0 AND Level = 3;")
+uid += 1
+out.append('')
+
 # Applied again on top (a database fh2wheels is already in, with cars imported since): the INSERTs skip rows that are
 # there (every Id is fixed), the UPDATEs only run the first time; the marker table records that.
 out = [l.replace('INSERT INTO ', 'INSERT OR IGNORE INTO ', 1) for l in out]
@@ -204,8 +260,8 @@ os.makedirs(os.path.dirname(p), exist_ok=True)
 open(p, 'w', newline='\n').write('\n'.join(out) + '\n')
 open(os.path.join(root, 'mods', 'fh2wheels', 'README.txt'), 'w', newline='\n').write(
     'fh2wheels (gamedb half): Front/Rear Wheel Offset and Tire Profile categories, a Rear Rim Style tile, rim sizes\n'
-    'from 13" to 24", tire widths from 185 to 395 mm and drag and rally tires under Tires & Rims; ride height tuning 10 cm lower / 40 cm\n'
-    'higher (adjustable springs), camber -15 to 15.\n'
+    'from 13" to 24", tire widths from 185 to 395 mm and drag and rally tires under Tires & Rims; drag springs and dampers;\n'
+    'ride height tuning 10 cm lower / 40 cm higher (adjustable springs), camber -15 to 15.\n'
     'Needs fh2wheels.dll (tools\\wheels), which makes the offsets work and supplies the text.\n')
 print(p)
 
